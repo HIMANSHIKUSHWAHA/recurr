@@ -4,13 +4,14 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { CATEGORY_BY_ID, type CategoryId } from '@/data/categories';
 import { PROFILE_BY_ID } from '@/data/profiles';
-import type { Match, Message, Plan, Profile } from '@/data/types';
+import type { Account, Match, Message, Plan, Profile } from '@/data/types';
+import { CODE_TTL_MS, generateCode, MAX_CODE_ATTEMPTS } from '@/lib/auth';
 import { demoReply, likesBack, planTitle } from '@/lib/matching';
 
 type SwipeDir = 'like' | 'pass';
 
-type State = {
-  hydrated: boolean;
+/** Everything that belongs to one signed-in user. */
+type UserData = {
   me: Profile | null;
   /** key: `${category}:${profileId}` */
   swipes: Record<string, SwipeDir>;
@@ -18,6 +19,27 @@ type State = {
   blocked: string[];
   lastPass: { category: CategoryId; profileId: string } | null;
   activeCategory: CategoryId | null;
+};
+
+const EMPTY_USER: UserData = { me: null, swipes: {}, matches: [], blocked: [], lastPass: null, activeCategory: null };
+
+/** A one-time code "sent" to an email or phone. Demo mode shows it on screen. Not persisted. */
+export type PendingCode = { accountId: string; code: string; expiresAt: number; attempts: number };
+
+type State = UserData & {
+  hydrated: boolean;
+  /** The signed-in account, or null when signed out. */
+  account: Account | null;
+  /** Every account on this device, with the data it had when it last signed out. */
+  accounts: Record<string, { account: Account; data: UserData }>;
+  pendingCode: PendingCode | null;
+
+  signIn: (account: Account) => void;
+  signOut: () => void;
+  deleteAccount: () => void;
+  sendCode: (accountId: string) => PendingCode;
+  /** Returns 'ok', or why the code was rejected. Consumes the code on success. */
+  checkCode: (accountId: string, code: string) => 'ok' | 'wrong' | 'expired' | 'too-many';
 
   saveProfile: (me: Profile) => void;
   setActiveCategory: (c: CategoryId) => void;
@@ -51,14 +73,67 @@ export const useStore = create<State>()(
         }, delay);
       };
 
+      const currentData = (): UserData => {
+        const { me, swipes, matches, blocked, lastPass, activeCategory } = get();
+        return { me, swipes, matches, blocked, lastPass, activeCategory };
+      };
+
       return {
         hydrated: false,
-        me: null,
-        swipes: {},
-        matches: [],
-        blocked: [],
-        lastPass: null,
-        activeCategory: null,
+        ...EMPTY_USER,
+        account: null,
+        accounts: {},
+        pendingCode: null,
+
+        signIn: (account) =>
+          set((s) => {
+            const saved = s.accounts[account.id];
+            // Keep the stored password unless this sign-in sets a new one.
+            const merged: Account = saved ? { ...saved.account, ...account, createdAt: saved.account.createdAt } : account;
+            return {
+              ...(saved?.data ?? EMPTY_USER),
+              account: merged,
+              accounts: { ...s.accounts, [account.id]: { account: merged, data: saved?.data ?? EMPTY_USER } },
+              pendingCode: null,
+              lastPass: null,
+            };
+          }),
+
+        signOut: () =>
+          set((s) => {
+            if (!s.account) return {};
+            return {
+              ...EMPTY_USER,
+              account: null,
+              accounts: { ...s.accounts, [s.account.id]: { account: s.account, data: currentData() } },
+            };
+          }),
+
+        deleteAccount: () =>
+          set((s) => {
+            if (!s.account) return {};
+            const accounts = { ...s.accounts };
+            delete accounts[s.account.id];
+            return { ...EMPTY_USER, account: null, accounts };
+          }),
+
+        sendCode: (accountId) => {
+          const pending: PendingCode = { accountId, code: generateCode(), expiresAt: Date.now() + CODE_TTL_MS, attempts: 0 };
+          set({ pendingCode: pending });
+          return pending;
+        },
+
+        checkCode: (accountId, code) => {
+          const p = get().pendingCode;
+          if (!p || p.accountId !== accountId || Date.now() > p.expiresAt) return 'expired';
+          if (p.attempts >= MAX_CODE_ATTEMPTS) return 'too-many';
+          if (p.code !== code) {
+            set({ pendingCode: { ...p, attempts: p.attempts + 1 } });
+            return p.attempts + 1 >= MAX_CODE_ATTEMPTS ? 'too-many' : 'wrong';
+          }
+          set({ pendingCode: null });
+          return 'ok';
+        },
 
         saveProfile: (me) =>
           set((s) => {
@@ -157,14 +232,13 @@ export const useStore = create<State>()(
             matches: s.matches.filter((m) => m.profileId !== profileId),
           })),
 
-        reset: () =>
-          set({ me: null, swipes: {}, matches: [], blocked: [], lastPass: null, activeCategory: null }),
+        reset: () => set({ ...EMPTY_USER }),
       };
     },
     {
       name: 'recurr-store-v1',
       storage: createJSONStorage(() => AsyncStorage),
-      partialize: ({ hydrated: _h, ...rest }) => rest,
+      partialize: ({ hydrated: _h, pendingCode: _p, ...rest }) => rest,
       onRehydrateStorage: () => () => {
         useStore.setState({ hydrated: true });
       },

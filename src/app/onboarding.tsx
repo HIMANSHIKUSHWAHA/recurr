@@ -19,15 +19,16 @@ import type { Activity, Profile } from '@/data/types';
 import { useStore } from '@/store/useStore';
 
 const MAX_CATS = 5;
-const STEPS = ['welcome', 'basics', 'intent', 'categories', 'details', 'prompts'] as const;
+const STEPS = ['basics', 'intent', 'categories', 'details', 'prompts'] as const;
 
 export default function Onboarding() {
   const { edit } = useLocalSearchParams<{ edit?: string }>();
   const existing = useStore((s) => s.me);
   const saveProfile = useStore((s) => s.saveProfile);
+  const signOut = useStore((s) => s.signOut);
   const editing = edit === '1' && !!existing;
 
-  const [step, setStep] = useState(editing ? 1 : 0);
+  const [step, setStep] = useState(0);
   const [name, setName] = useState(existing?.name ?? '');
   const [age, setAge] = useState(existing ? String(existing.age) : '');
   const [city, setCity] = useState(existing?.city ?? 'Los Angeles');
@@ -98,44 +99,27 @@ export default function Onboarding() {
     <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={styles.container}>
-          {step > 0 && (
-            <View style={styles.topBar}>
-              <Pressable onPress={() => (editing && step === 1 ? router.back() : setStep(step - 1))} hitSlop={10}>
-                <T style={{ fontWeight: '700', color: Colors.inkSoft }}>{editing && step === 1 ? 'Cancel' : '← Back'}</T>
-              </Pressable>
-              <View style={styles.progress}>
-                <View style={[styles.progressFill, { width: `${(step / (STEPS.length - 1)) * 100}%` }]} />
-              </View>
+          <View style={styles.topBar}>
+            <Pressable
+              onPress={() => (step > 0 ? setStep(step - 1) : editing ? router.back() : signOut())}
+              hitSlop={10}
+              accessibilityRole="button">
+              <T style={{ fontWeight: '700', color: Colors.inkSoft }}>
+                {step > 0 ? '← Back' : editing ? 'Cancel' : '← Sign out'}
+              </T>
+            </Pressable>
+            <View style={styles.progress}>
+              <View style={[styles.progressFill, { width: `${((step + 1) / STEPS.length) * 100}%` }]} />
             </View>
-          )}
+          </View>
 
           <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-            {stepId === 'welcome' && (
-              <View style={styles.welcome}>
-                <T style={{ fontSize: 64 }}>🔁</T>
-                <T variant="display" style={{ color: Colors.primary }}>
-                  recurr
-                </T>
-                <T variant="title" style={{ textAlign: 'center' }}>
-                  Find your people for the things you do every week.
-                </T>
-                <T style={{ textAlign: 'center', color: Colors.inkSoft }}>
-                  Swipe on runners, readers, café hoppers and badminton partners near you. Every match turns into a plan you can
-                  repeat.
-                </T>
-                <View style={styles.emojiRow}>
-                  {CATEGORIES.slice(0, 8).map((c) => (
-                    <T key={c.id} style={{ fontSize: 28 }}>
-                      {c.emoji}
-                    </T>
-                  ))}
-                </View>
-              </View>
-            )}
-
             {stepId === 'basics' && (
               <>
-                <T variant="title">The basics</T>
+                <T variant="title">{editing ? 'The basics' : 'Nice to meet you 👋'}</T>
+                {!editing && (
+                  <T variant="small">A few quick questions, then we’ll show you people who do the same things, at your level, when you’re free.</T>
+                )}
                 <Field label="First name" value={name} onChangeText={setName} placeholder="e.g. Himanshi" />
                 <Field label="Age" value={age} onChangeText={(v) => setAge(v.replace(/[^0-9]/g, ''))} placeholder="18+" keyboardType="number-pad" />
                 {age.length > 0 && ageNum < 18 && <T variant="small" style={{ color: Colors.pass }}>Recurr is for adults 18+.</T>}
@@ -269,7 +253,7 @@ export default function Onboarding() {
 
           <View style={styles.footer}>
             <Button
-              title={stepId === 'welcome' ? 'Get started' : step === STEPS.length - 1 ? (editing ? 'Save' : 'Start swiping') : 'Continue'}
+              title={step === STEPS.length - 1 ? (editing ? 'Save' : 'Start swiping') : 'Continue'}
               disabled={!canContinue}
               onPress={next}
             />
@@ -297,8 +281,6 @@ const styles = StyleSheet.create({
   progress: { flex: 1, height: 6, borderRadius: 3, backgroundColor: Colors.border, overflow: 'hidden' },
   progressFill: { height: 6, backgroundColor: Colors.primary },
   content: { padding: Spacing.four, gap: Spacing.three },
-  welcome: { alignItems: 'center', gap: Spacing.three, paddingTop: Spacing.six },
-  emojiRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10, marginTop: Spacing.three },
   footer: { padding: Spacing.four, paddingTop: Spacing.two },
   input: {
     backgroundColor: Colors.surface,

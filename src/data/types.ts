@@ -51,3 +51,20 @@ export type Match = {
   /** Number of completed recurring meetups (streak). */
   streak: number;
 };
+
+export type AuthMethod = 'apple' | 'google' | 'phone' | 'email';
+
+/**
+ * A signed-up user. Demo mode: accounts live only on this device.
+ * With a real backend (Supabase/Firebase) this becomes the server's user record.
+ */
+export type Account = {
+  /** Stable key, e.g. `email:sam@x.com` or `phone:+14155550100`. */
+  id: string;
+  method: AuthMethod;
+  /** Email address or phone number shown to the user. */
+  identifier: string;
+  /** Salted SHA-256 hash, only for email accounts that set a password. Never the password itself. */
+  password?: { salt: string; hash: string };
+  createdAt: number;
+};

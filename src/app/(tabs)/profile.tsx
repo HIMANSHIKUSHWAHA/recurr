@@ -5,13 +5,16 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar, Button, Card, Pill, T } from '@/components/ui';
 import { Colors, MaxContentWidth, Spacing } from '@/constants/theme';
 import { CATEGORY_BY_ID, INTENT_LABEL, LEVEL_LABEL, SLOT_BY_ID, type CategoryId } from '@/data/categories';
+import { METHOD_LABEL } from '@/lib/auth';
 import { confirm } from '@/lib/confirm';
 import { useStore } from '@/store/useStore';
 
 export default function ProfileScreen() {
   const me = useStore((s) => s.me)!;
   const matches = useStore((s) => s.matches);
-  const reset = useStore((s) => s.reset);
+  const account = useStore((s) => s.account);
+  const signOut = useStore((s) => s.signOut);
+  const deleteAccount = useStore((s) => s.deleteAccount);
 
   const plans = matches.filter((m) => m.plan?.status === 'confirmed').length;
   const meetups = matches.reduce((n, m) => n + m.streak, 0);
@@ -75,14 +78,24 @@ export default function ProfileScreen() {
         ))}
 
         <Button title="Edit profile" onPress={() => router.push({ pathname: '/onboarding', params: { edit: '1' } })} />
+        {account && (
+          <Card style={{ gap: 4 }}>
+            <T variant="label">Account</T>
+            <T variant="subtitle">{account.identifier}</T>
+            <T variant="small">Signed in with {METHOD_LABEL[account.method]}. Demo mode: saved on this device only.</T>
+          </Card>
+        )}
+        <Button title="Sign out" variant="secondary" onPress={signOut} />
         <Button
-          title="Reset demo data"
+          title="Delete account"
           variant="ghost"
           onPress={() =>
-            confirm('Reset everything?', 'This clears your profile, swipes and matches on this device.', 'Reset', () => {
-              reset();
-              router.replace('/onboarding');
-            })
+            confirm(
+              'Delete your account?',
+              'This permanently removes your profile, matches and chats from this device.',
+              'Delete',
+              deleteAccount,
+            )
           }
         />
       </ScrollView>

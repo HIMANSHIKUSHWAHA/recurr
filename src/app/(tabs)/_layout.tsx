@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Redirect, Tabs } from 'expo-router';
+import { Tabs } from 'expo-router';
 
 import { Colors } from '@/constants/theme';
 import { useStore } from '@/store/useStore';
@@ -8,7 +8,8 @@ export default function TabLayout() {
   const me = useStore((s) => s.me);
   const unread = useStore((s) => s.matches.filter((m) => m.messages.at(-1)?.from === 'them').length);
 
-  if (!me) return <Redirect href="/onboarding" />;
+  // The root layout's guard routes people without a profile to onboarding.
+  if (!me) return null;
 
   return (
     <Tabs
